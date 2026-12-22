@@ -27,7 +27,7 @@ jobs:
           echo "version=$JAVA_VER" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: ${{ steps.jdk.outputs.version }}
@@ -41,13 +41,14 @@ jobs:
             chmod +x ./gradlew
           fi
 
-      - name: Build Debug APK
+      - name: Build Debug APK with Multi-module Variant Support
         run: |
           CMD="gradle"
           if [ -f "./gradlew" ]; then
             CMD="./gradlew"
           fi
-          if ! $CMD assembleDebug --no-daemon --stacktrace; then
+          # Clean and build with dependencies resolved properly
+          if ! $CMD clean assembleDebug --no-daemon --stacktrace; then
             echo "Standard assembleDebug failed — checking flavor debug tasks..."
             FLAVOR_TASK=$($CMD tasks --all --no-daemon 2>/dev/null | grep -oE '(:app:)?assemble[A-Za-z0-9]*Debug' | grep -v 'assembleDebug$' | grep -v 'AndroidTest' | head -n1)
             if [ -n "$FLAVOR_TASK" ]; then
