@@ -1,0 +1,66 @@
+name: RepoForge Android APK Build (android-calculatorpp)
+
+on:
+  push:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Detect Required JDK Version
+        id: jdk
+        run: |
+          JAVA_VER=21
+          if [ -f "gradle/wrapper/gradle-wrapper.properties" ]; then
+            GVER=$(grep -oE 'gradle-[0-9]+\.[0-9]+' gradle/wrapper/gradle-wrapper.properties | head -n1 | sed 's/gradle-//')
+            MAJOR=$(echo "$GVER" | cut -d'.' -f1)
+            if [ -n "$MAJOR" ] && [ "$MAJOR" -le 7 ]; then
+              JAVA_VER=17
+            fi
+          fi
+          echo "Detected Gradle -> using JDK $JAVA_VER"
+          echo "version=$JAVA_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: ${{ steps.jdk.outputs.version }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant Execute Permission for gradlew
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+          fi
+
+      - name: Build Debug APK
+        run: |
+          CMD="gradle"
+          if [ -f "./gradlew" ]; then
+            CMD="./gradlew"
+          fi
+          if ! $CMD assembleDebug --no-daemon --stacktrace; then
+            echo "Standard assembleDebug failed — checking flavor debug tasks..."
+            FLAVOR_TASK=$($CMD tasks --all --no-daemon 2>/dev/null | grep -oE '(:app:)?assemble[A-Za-z0-9]*Debug' | grep -v 'assembleDebug$' | grep -v 'AndroidTest' | head -n1)
+            if [ -n "$FLAVOR_TASK" ]; then
+              echo "Retrying with flavor task: $FLAVOR_TASK"
+              $CMD "$FLAVOR_TASK" --no-daemon --stacktrace
+            else
+              exit 1
+            fi
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-calculatorpp-android-debug-apk
+          path: "**/build/outputs/apk/**/*.apk"
+          if-no-files-found: error
